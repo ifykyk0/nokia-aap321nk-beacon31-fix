@@ -218,6 +218,21 @@ where the roaming cron line is re-added after the vendor rewrites
 
 ---
 
+## Relation to the two earlier repos
+
+This repository is the umbrella: it contains both earlier projects unchanged
+(apart from the sanitization pass) plus the chronological walkthrough that ties
+them together.
+
+- [`nokia-aap321nk-wifi-optimization`](https://github.com/ifykyk0/nokia-aap321nk-wifi-optimization)
+  — the radio/VoWiFi work, same content as `wifi-optimization/` here.
+- `nokia-aap321nk-app-wsfix` — the app backend work, same content as
+  `app-wsfix/` here.
+
+Use the subfolders here; they are the maintained copies.
+
+---
+
 ## Troubleshooting index
 
 | Symptom | Document |
