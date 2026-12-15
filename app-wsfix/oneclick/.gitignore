@@ -1,0 +1,31 @@
+# Backups and local secrets
+*.tar.gz
+*.tgz
+*.bak
+*.orig
+*.log
+*.bin
+*.patched
+backups/
+.env
+.env.*
+
+# Raw captures and dumps that may contain MACs, serials or SSIDs
+ws_cap*.txt
+*capture*.txt
+audit-*.txt
+raw-*.txt
+*-raw.txt
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Build output (release artifacts are attached to a GitHub release, not committed)
+build/
+dist/
+release/
+__pycache__/
+*.spec

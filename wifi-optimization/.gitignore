@@ -1,0 +1,22 @@
+# Backups and local secrets
+*.tar.gz
+*.tgz
+*.bak
+*.orig
+*.log
+backups/
+.env
+.env.*
+*.key
+*.pem
+
+# Raw audit output that may contain MACs, serials or SSIDs
+audit-*.txt
+raw-*.txt
+*-raw.txt
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

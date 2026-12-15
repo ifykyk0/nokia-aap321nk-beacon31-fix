@@ -1,0 +1,502 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="dark">
+<title>Nokia WiFi - Live Clients</title>
+<style>
+  :root {
+    --bg: #0b0f14;
+    --card: #141b23;
+    --card-2: #1a232d;
+    --line: #24303c;
+    --txt: #e8eef5;
+    --dim: #8fa0b3;
+    --ok: #37d67a;
+    --warn: #f5b93b;
+    --bad: #f2585b;
+    --accent: #4ea8ff;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; padding: 0; }
+  body {
+    background: var(--bg);
+    color: var(--txt);
+    font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    padding: 14px 12px calc(24px + env(safe-area-inset-bottom));
+    max-width: 760px;
+    margin: 0 auto;
+  }
+  header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 650; letter-spacing: .2px; }
+  .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--dim); flex: none; }
+  .dot.live { background: var(--ok); box-shadow: 0 0 0 4px rgba(55,214,122,.14); }
+  .dot.err  { background: var(--bad); box-shadow: 0 0 0 4px rgba(242,88,91,.16); }
+  .meta { margin-left: auto; text-align: right; font-size: 12px; color: var(--dim); }
+  .chips { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 12px; }
+  .chip {
+    background: var(--card); border: 1px solid var(--line); border-radius: 999px;
+    padding: 5px 11px; font-size: 12px; color: var(--dim);
+  }
+  .chip b { color: var(--txt); font-weight: 650; }
+  .banner {
+    display: none; background: rgba(245,185,59,.08); border: 1px solid rgba(245,185,59,.35);
+    color: #ffe1a3; border-radius: 12px; padding: 10px 12px; font-size: 13px; margin-bottom: 12px;
+  }
+  .banner.show { display: block; }
+  .banner a { color: #ffe1a3; }
+  .list { display: flex; flex-direction: column; gap: 10px; }
+  .card {
+    background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+    padding: 13px 13px 11px; animation: fade .18s ease;
+  }
+  @keyframes fade { from { opacity: .4 } to { opacity: 1 } }
+  .card.offline { opacity: .62; }
+  .top { display: flex; align-items: baseline; gap: 8px; }
+  .name { font-weight: 650; font-size: 16px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .ip { margin-left: auto; font-size: 13px; color: var(--dim); font-variant-numeric: tabular-nums; }
+  .sub { color: var(--dim); font-size: 12px; margin-top: 3px; display: flex; gap: 8px; flex-wrap: wrap; }
+  .sub code { color: #b9c7d6; font-size: 12px; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 9px; }
+  .b {
+    border-radius: 8px; padding: 3px 8px; font-size: 11.5px; font-weight: 600;
+    border: 1px solid transparent; background: var(--card-2); color: #c6d3e1;
+  }
+  .b.w160 { background: rgba(78,168,255,.16); color: #9fd0ff; border-color: rgba(78,168,255,.4); }
+  .b.w80  { background: rgba(78,168,255,.10); color: #9fd0ff; border-color: rgba(78,168,255,.26); }
+  .b.w40  { background: rgba(78,168,255,.07); color: #a9c9e6; border-color: rgba(78,168,255,.18); }
+  .b.w20  { background: rgba(143,160,179,.10); color: #bcc9d6; border-color: rgba(143,160,179,.22); }
+  .b.blk  { background: rgba(242,88,91,.12); color: #ff9c9e; border-color: rgba(242,88,91,.35); }
+  .b.mx   { background: rgba(120,220,160,.10); color: #9fe3bb; border-color: rgba(120,220,160,.28); }
+  .b.mesh { background: rgba(78,168,255,.14); color: #9fd0ff; border-color: rgba(78,168,255,.34); }
+  .b.mnode { background: rgba(245,185,59,.12); color: #ffd98c; border-color: rgba(245,185,59,.30); }
+  .b.tmp { background: rgba(242,88,91,.10); color: #ffb3b5; border-color: rgba(242,88,91,.26); }
+  .b.bh  { background: rgba(120,220,160,.10); color: #9fe3bb; border-color: rgba(120,220,160,.24); }
+  .status {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
+    gap: 8px; margin-bottom: 12px;
+  }
+  .stat {
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px;
+    padding: 9px 11px 10px;
+  }
+  .stat .k {
+    display: block; font-size: 11px; color: var(--dim); text-transform: uppercase;
+    letter-spacing: .05em;
+  }
+  .stat b { font-size: 16px; font-weight: 650; font-variant-numeric: tabular-nums; }
+  .bar {
+    display: block; height: 4px; background: var(--line); border-radius: 2px;
+    margin-top: 6px; overflow: hidden;
+  }
+  .bar span {
+    display: block; height: 100%; width: 0; background: var(--ok);
+    border-radius: 2px; transition: width .3s ease;
+  }
+  .bar.warm span { background: var(--warn); }
+  .bar.hot span  { background: var(--bad); }
+  .stats { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 10px; font-size: 12px; color: var(--dim); }
+  .stats span b { color: var(--txt); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .rssi { display: flex; align-items: center; gap: 8px; margin-top: 9px; }
+  .bars { display: flex; align-items: flex-end; gap: 2px; height: 13px; flex: none; }
+  .bars i { width: 3px; background: var(--line); border-radius: 1px; }
+  .bars i:nth-child(1) { height: 4px; } .bars i:nth-child(2) { height: 6px; }
+  .bars i:nth-child(3) { height: 9px; } .bars i:nth-child(4) { height: 13px; }
+  .bars i.on { background: var(--ok); }
+  .bars i.mid { background: var(--warn); }
+  .bars i.low { background: var(--bad); }
+  .rssi em { font-style: normal; font-size: 12px; color: var(--dim); }
+  .actions { margin-top: 11px; display: flex; gap: 8px; }
+  button {
+    font: inherit; font-size: 13px; font-weight: 600; border-radius: 10px;
+    padding: 8px 13px; border: 1px solid var(--line); background: var(--card-2);
+    color: var(--txt); cursor: pointer;
+  }
+  button:active { transform: scale(.98); }
+  button.block { border-color: rgba(242,88,91,.45); color: #ff9c9e; }
+  button.unblock { border-color: rgba(55,214,122,.4); color: #8ff0b6; }
+  button[disabled] { opacity: .4; cursor: default; }
+  .empty {
+    text-align: center; color: var(--dim); padding: 40px 10px;
+    border: 1px dashed var(--line); border-radius: 14px; font-size: 14px;
+  }
+  footer { margin-top: 16px; text-align: center; font-size: 11.5px; color: #5f7183; }
+  footer code { color: #7f93a8; }
+  .toast {
+    position: fixed; left: 50%; bottom: calc(20px + env(safe-area-inset-bottom));
+    transform: translateX(-50%) translateY(20px); opacity: 0; pointer-events: none;
+    background: #223040; border: 1px solid var(--line); color: var(--txt);
+    padding: 10px 15px; border-radius: 11px; font-size: 13px; max-width: 90vw;
+    transition: .22s ease; z-index: 9;
+  }
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+</style>
+</head>
+<body>
+
+<header>
+  <span id="dot" class="dot"></span>
+  <h1>Nokia WiFi &middot; Live Clients</h1>
+  <div class="meta">
+    <div id="count">&ndash;</div>
+    <div id="stamp">connecting</div>
+  </div>
+</header>
+
+<div id="banner" class="banner">
+  Block / unblock ke liye router login chahiye. Pehle
+  <a href="/" target="_blank" rel="noopener">router login</a> par login karo, phir yahan reload karo.
+  Client list read-only hai.
+</div>
+
+<div class="chips">
+  <div class="chip"><b id="c-wifi">0</b> Wi-Fi</div>
+  <div class="chip"><b id="c-wired">0</b> wired</div>
+  <div class="chip"><b id="c-nodes">0</b> nodes</div>
+  <div class="chip"><b id="c-blocked">0</b> blocked</div>
+  <div class="chip">refresh <b>10s</b></div>
+</div>
+
+<div class="status">
+  <div class="stat">
+    <span class="k">CPU temp</span>
+    <b id="s-temp">&ndash;</b>
+    <i id="s-tempbar" class="bar"><span></span></i>
+  </div>
+  <div class="stat">
+    <span class="k">Memory used</span>
+    <b id="s-mem">&ndash;</b>
+    <i id="s-membar" class="bar"><span></span></i>
+  </div>
+  <div class="stat">
+    <span class="k">Load 1m</span>
+    <b id="s-load">&ndash;</b>
+  </div>
+  <div class="stat">
+    <span class="k">Uptime</span>
+    <b id="s-uptime">&ndash;</b>
+  </div>
+</div>
+
+<div id="list" class="list"></div>
+<div id="empty" class="empty" hidden>Koi client connected nahi hai.</div>
+
+<footer>
+  read-only view &middot; <code>/wsfix/</code>
+</footer>
+
+<div id="toast" class="toast"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var REFRESH_MS = 10000;
+  var listEl   = document.getElementById("list");
+  var emptyEl  = document.getElementById("empty");
+  var dotEl    = document.getElementById("dot");
+  var stampEl  = document.getElementById("stamp");
+  var countEl  = document.getElementById("count");
+  var bannerEl = document.getElementById("banner");
+  var toastEl  = document.getElementById("toast");
+  var toastTimer = null;
+  var busy = false;
+  var auth = false;
+  var blockEnabled = false;
+  var lastJSON = "";
+
+  function toast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(function () { toastEl.classList.remove("show"); }, 2600);
+  }
+
+  function age(seconds) {
+    if (seconds < 60) return Math.round(seconds) + "s";
+    if (seconds < 3600) return Math.round(seconds / 60) + "m";
+    if (seconds < 86400) return Math.round(seconds / 3600) + "h";
+    return Math.round(seconds / 86400) + "d";
+  }
+
+  function fmtBytes(value) {
+    var n = Number(value);
+    if (!isFinite(n) || n <= 0) return "";
+    if (n >= 1073741824) return (n / 1073741824).toFixed(1) + " GB";
+    if (n >= 1048576) return Math.round(n / 1048576) + " MB";
+    if (n >= 1024) return Math.round(n / 1024) + " KB";
+    return n + " B";
+  }
+
+  function setBar(node, pct, warm, hot) {
+    if (!node) return;
+    var span = node.querySelector("span");
+    if (span) span.style.width = Math.max(2, Math.min(100, pct)) + "%";
+    node.className = "bar" + (pct >= hot ? " hot" : pct >= warm ? " warm" : "");
+  }
+
+  function renderSystem(s) {
+    if (!s) return;
+
+    var temp = Number(s.temp_c);
+    var tEl = document.getElementById("s-temp");
+    var tBar = document.getElementById("s-tempbar");
+    if (tEl && !isNaN(temp) && temp > 0) {
+      tEl.textContent = temp + " \u00b0C";
+      setBar(tBar, temp, 75, 85);
+    } else if (tEl) {
+      tEl.textContent = "n/a";
+    }
+
+    var used = Number(s.mem_used_kb);
+    var total = Number(s.mem_total_kb);
+    var avail = Number(s.mem_avail_kb);
+    var mEl = document.getElementById("s-mem");
+    var mBar = document.getElementById("s-membar");
+    if (mEl && total > 0) {
+      var pct = Number(s.mem_used_pct);
+      if (!isFinite(pct)) pct = Math.round(used * 100 / total);
+      mEl.textContent = pct + "% \u00b7 " + Math.round(used / 1024) + " / " + Math.round(total / 1024) + " MB";
+      mEl.title = "Standard free accounting (total - free - buffers - cached - reclaimable slab). " +
+        (isFinite(avail) ? "Available: " + Math.round(avail / 1024) + " MB." : "");
+      setBar(mBar, pct, 80, 92);
+    } else if (mEl) {
+      mEl.textContent = "n/a";
+    }
+
+    var load = Number(s.load1);
+    var lEl = document.getElementById("s-load");
+    if (lEl) lEl.textContent = isNaN(load) ? "n/a" : load.toFixed(2);
+
+    var up = Number(s.uptime_s);
+    var uEl = document.getElementById("s-uptime");
+    if (uEl) uEl.textContent = isNaN(up) ? "n/a" : age(up);
+  }
+
+  function rssiClass(rssi) {
+    if (rssi === null || isNaN(rssi)) return "";
+    if (rssi >= -65) return "on";
+    if (rssi >= -75) return "mid";
+    return "low";
+  }
+
+  function el(tag, cls, text) {
+    var n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined && text !== null) n.textContent = text;
+    return n;
+  }
+
+  function badge(text, cls) {
+    return el("span", "b " + (cls || ""), text);
+  }
+
+  function renderClient(c) {
+    var wired = c.iface === "eth" || c.ssid === "Wired";
+    var isNode = !!c.node;
+    var meshy = c.source === "mesh";
+    var offline = isNode ? c.active === false : (wired ? c.active === false : c.associated === false);
+    var card = el("div", "card" + (offline ? " offline" : ""));
+
+    var top = el("div", "top");
+    top.appendChild(el("div", "name", c.hostname || c.mac));
+    top.appendChild(el("div", "ip", c.ip || "-"));
+    card.appendChild(top);
+
+    var sub = el("div", "sub");
+    sub.appendChild(el("code", "", c.mac));
+    if (meshy) sub.appendChild(el("span", "", "via mesh point"));
+    else if (!isNode && c.iface && c.iface !== "-") sub.appendChild(el("span", "", c.iface));
+    if (wired) sub.appendChild(el("span", "", "wired"));
+    else if (!isNode && c.associated === false && !c.meshpoint) sub.appendChild(el("span", "", "lease only \u00b7 not associated"));
+    card.appendChild(sub);
+
+    var badges = el("div", "badges");
+    if (c.ssid && c.ssid !== "-") badges.appendChild(badge(c.ssid));
+    if (c.band && c.band !== "-") badges.appendChild(badge(c.band));
+    if (c.channel && c.channel !== "-" && c.channel !== "") badges.appendChild(badge("ch " + c.channel));
+    if (c.width && c.width !== "-") {
+      var w = String(c.width).replace(/[^0-9]/g, "");
+      badges.appendChild(badge(String(c.width).match(/mhz/i) ? c.width : c.width + " MHz", "w" + w));
+    }
+    if (c.mode && c.mode !== "-") badges.appendChild(badge(c.mode));
+    if (c.maxrate && /^[0-9]+$/.test(c.maxrate)) {
+      badges.appendChild(badge("max " + Math.round(parseInt(c.maxrate, 10) / 1000) + "M", "mx"));
+    }
+    if (meshy) badges.appendChild(badge("via mesh", "mesh"));
+    if (isNode) badges.appendChild(badge(offline ? "node offline" : "mesh node", "mnode"));
+    else if (c.meshpoint) badges.appendChild(badge("mesh node", "mnode"));
+    if (c.temp && /^[0-9]+$/.test(String(c.temp))) {
+      badges.appendChild(badge(c.temp + " \u00b0C", "tmp"));
+    }
+    if (c.bhq && c.bhq !== "-" && isNode) badges.appendChild(badge("backhaul " + c.bhq, "bh"));
+    if (c.uptime && /^[0-9]+$/.test(String(c.uptime)) && isNode) {
+      badges.appendChild(badge("up " + age(Number(c.uptime)), "bh"));
+    }
+    if (c.blocked) badges.appendChild(badge("BLOCKED", "blk"));
+    card.appendChild(badges);
+
+    var hasRate = (c.tx && c.tx !== "-") || (c.rx && c.rx !== "-");
+    var txb = fmtBytes(c.txb);
+    var rxb = fmtBytes(c.rxb);
+    if (hasRate || txb || rxb) {
+      var stats = el("div", "stats");
+      if (hasRate) {
+        var tx = el("span"); tx.appendChild(document.createTextNode("TX ")); tx.appendChild(el("b", "", c.tx || "-")); stats.appendChild(tx);
+        var rx = el("span"); rx.appendChild(document.createTextNode("RX ")); rx.appendChild(el("b", "", c.rx || "-")); stats.appendChild(rx);
+      }
+      if (c.assoc && c.assoc !== "-") {
+        var as = el("span"); as.appendChild(document.createTextNode("up ")); as.appendChild(el("b", "", c.assoc)); stats.appendChild(as);
+      }
+      if (txb) {
+        var down = el("span"); down.appendChild(document.createTextNode("\u2193 ")); down.appendChild(el("b", "", txb));
+        down.title = "Data the AP sent to this client during the current association";
+        stats.appendChild(down);
+      }
+      if (rxb) {
+        var updata = el("span"); updata.appendChild(document.createTextNode("\u2191 ")); updata.appendChild(el("b", "", rxb));
+        updata.title = "Data the client sent during the current association";
+        stats.appendChild(updata);
+      }
+      if (meshy) stats.title = "Rates and counters reported by the mesh agent, not by the gateway radio";
+      card.appendChild(stats);
+    }
+
+    if (c.rssi && c.rssi !== "-" && !isNaN(parseInt(c.rssi, 10))) {
+      var rssi = parseInt(c.rssi, 10);
+      var row = el("div", "rssi");
+      var bars = el("div", "bars");
+      var cls = rssiClass(rssi);
+      var lit = rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+      for (var i = 1; i <= 4; i++) {
+        var b = el("i", i <= lit ? cls : "");
+        bars.appendChild(b);
+      }
+      row.appendChild(bars);
+      var word = rssi >= -55 ? "excellent" : rssi >= -65 ? "good" : rssi >= -75 ? "fair" : "weak";
+      var text = rssi + " dBm \u00b7 " + word;
+      var lo = parseInt(c.minrssi, 10), hi = parseInt(c.maxrssi, 10);
+      if (!isNaN(lo) && !isNaN(hi) && lo !== hi) text += " \u00b7 range " + lo + "\u2026" + hi;
+      row.title = "Signal measured at the router, in dBm (current / min\u2026max since association)";
+      row.appendChild(el("em", "", text));
+      card.appendChild(row);
+    }
+
+    var isWired = c.iface === "eth" || c.ssid === "Wired";
+    if (auth && blockEnabled && !isWired && !isNode) {
+      var actions = el("div", "actions");
+      var btn = el("button", c.blocked ? "unblock" : "block");
+      btn.textContent = c.blocked ? "Unblock" : "Block";
+      btn.addEventListener("click", function () { toggle(c, btn); });
+      actions.appendChild(btn);
+      card.appendChild(actions);
+    }
+
+    return card;
+  }
+
+  function toggle(c, btn) {
+    if (busy) return;
+    var action = c.blocked ? "unblock" : "block";
+    if (action === "block") {
+      if (!confirm("Block " + (c.hostname || c.mac) + "?\nYe device Wi-Fi se disconnect ho jayega.")) return;
+    } else {
+      if (!confirm("Unblock " + (c.hostname || c.mac) + "?\nYe device dobara connect kar sakega.")) return;
+    }
+    busy = true;
+    btn.disabled = true;
+    btn.textContent = action === "block" ? "Blocking..." : "Unblocking...";
+
+    fetch("/wsfix_api.cgi?action=" + action + "&mac=" + encodeURIComponent(c.mac), { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(function (j) {
+        if (j.ok) {
+          toast(action === "block" ? "Blocked " + c.mac : "Unblocked " + c.mac);
+        } else if (j.reason === "auth") {
+          toast("Login chahiye (router session nahi mila).");
+        } else if (j.reason === "disabled") {
+          toast("Block feature abhi disabled hai.");
+        } else {
+          toast("Fail: " + (j.reason || "unknown"));
+        }
+      })
+      .catch(function () { toast("Request fail hui."); })
+      .then(function () {
+        busy = false;
+        load();
+      });
+  }
+
+  function render(data) {
+    auth = !!data.auth;
+    blockEnabled = !!data.block_enabled;
+    bannerEl.classList.toggle("show", !auth);
+
+    renderSystem(data.system);
+
+    var clients = data.clients || [];
+    var wifi = 0, wired = 0, blocked = 0, nodes = 0;
+
+    clients.sort(function (a, b) {
+      if (!!a.node !== !!b.node) return a.node ? -1 : 1;
+      if (!!a.associated !== !!b.associated) return a.associated ? -1 : 1;
+      if (!!a.blocked !== !!b.blocked) return a.blocked ? 1 : -1;
+      return String(a.hostname).toLowerCase().localeCompare(String(b.hostname).toLowerCase());
+    });
+
+    listEl.textContent = "";
+    clients.forEach(function (c) {
+      if (c.node) nodes++;
+      else if (c.iface === "eth" || c.ssid === "Wired") wired++;
+      else if (c.associated) wifi++;
+      if (c.blocked) blocked++;
+      listEl.appendChild(renderClient(c));
+    });
+
+    document.getElementById("c-wifi").textContent = wifi;
+    document.getElementById("c-wired").textContent = wired;
+    document.getElementById("c-nodes").textContent = nodes;
+    document.getElementById("c-blocked").textContent = blocked;
+
+    countEl.textContent = clients.length + (clients.length === 1 ? " device" : " devices");
+    emptyEl.hidden = clients.length !== 0;
+
+    var d = new Date();
+    stampEl.textContent = "updated " + d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" });
+  }
+
+  function load() {
+    if (document.hidden) return;
+    var ctrl = window.AbortController ? new AbortController() : null;
+    var timer = ctrl ? setTimeout(function () { ctrl.abort(); }, 20000) : null;
+
+    fetch("/wsfix_api.cgi?action=clients", { cache: "no-store", signal: ctrl ? ctrl.signal : undefined })
+      .then(function (r) {
+        if (!r.ok) throw new Error("http " + r.status);
+        return r.text();
+      })
+      .then(function (txt) {
+        if (timer) clearTimeout(timer);
+        if (txt === lastJSON) return;
+        lastJSON = txt;
+        render(JSON.parse(txt));
+        dotEl.className = "dot live";
+      })
+      .catch(function (e) {
+        if (timer) clearTimeout(timer);
+        if (e && e.name === "AbortError") return;
+        dotEl.className = "dot err";
+        stampEl.textContent = "offline";
+      });
+  }
+
+  load();
+  setInterval(load, REFRESH_MS);
+  document.addEventListener("visibilitychange", function () {
+    if (!document.hidden) load();
+  });
+})();
+</script>
+</body>
+</html>

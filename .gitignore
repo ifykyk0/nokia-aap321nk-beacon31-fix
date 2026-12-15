@@ -1,0 +1,30 @@
+# Local secrets and backups (never commit)
+.env
+.env.*
+*.bak
+*.orig
+*.log
+*.patched
+backups/
+/configs-backup/
+ddm.orig
+ddm.patched
+ws_cap*.txt
+*capture*.txt
+audit-*.txt
+raw-*.txt
+*-raw.txt
+
+# Python / build output
+__pycache__/
+*.pyc
+build/
+dist/
+release/*.exe
+release/*.zip
+
+# OS / editor noise
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
