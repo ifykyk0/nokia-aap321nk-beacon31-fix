@@ -69,14 +69,31 @@ state comes from the snapshot and is corrected by the kernel neighbour table
 (`/proc/net/arp`), so a node that dropped off does not stay green. Node cards
 sort to the top of the list.
 
-Node temperature is **not exposed by the stock firmware** over EasyMesh, `ecd`
-or the app bundle, so it cannot be read from the gateway by the dashboard.
-`api.cgi` already accepts optional samples from
-`/tmp/wsfix_node_temp.tsv` (`mac|temp-c|timestamp`, ignored after three
-minutes), and `scripts/dashboard/node_temp_poll.sh` fills that file over SSH
-once a root key exists on the nodes. Until then the cards show `temp n/a`
-instead of inventing a value. The gateway's own CPU temperature is always in
-the status strip.
+Node **CPU temperature, RAM and load** are not carried over EasyMesh, so the
+gateway asks each agent directly. `node_temp_poll.sh` runs from the vendor cron
+every two minutes, opens one SSH session per agent with the gateway key
+`/configs/wsfix/id_node`, and writes:
+
+```text
+/tmp/wsfix_node_stats.tsv   mac|celsius|mem-pct|mem-avail-mb|load1|unix-ts
+/tmp/wsfix_node_temp.tsv    mac|celsius|unix-ts          (older layout, kept)
+```
+
+The public half of that key has to be in each agent's persistent
+`/configs/overlay/etc/dropbear/authorized_keys`. A node without the key, or one
+that is unplugged, is skipped; samples older than three minutes are ignored, so
+the card shows `-` rather than stale numbers. The poller is read-only: it only
+reads `/proc/meminfo`, `/proc/loadavg` and `/sys/class/thermal`. A node card now
+shows e.g. `60 °C`, `RAM 45 % · 167M free` and `load 2.56` beside the backhaul
+badge.
+
+There is **no separate 2.4 GHz / 5 GHz temperature** on this firmware. The only
+sensors are four `tsens_tz_sensorN` zones whose trip points are
+`cpu-config-hi`/`cpu-critical-hi`, i.e. SoC CPU sensors; `iwpriv wifi0
+get_temperature` answers "no private ioctls" and there is nothing under
+`/sys/kernel/debug`. Both radios live inside the same IPQ8072 SoC, so the
+gateway's hottest zone is the honest "radio temperature" — inventing a per-radio
+value would be worse than `n/a`.
 
 Gateway clients use the driver's per-station `MODE` token, so an HE160 radio can
 show one client at `HE160` and another at `HE80` — that is the actual negotiated
@@ -131,26 +148,45 @@ Four bars map to: ≥ −55 excellent, ≥ −65 good, ≥ −75 fair, below tha
 
 A small panel above the client list shows four read-only values from the
 router's own kernel interfaces. `CPU temp` is the hottest thermal zone in
-millidegrees (`/sys/class/thermal/thermal_zone*/temp`, usually ~71–75 °C under
-load). `Memory used` uses the standard `free` accounting:
-`MemTotal - MemFree - Buffers - Cached - SReclaimable`. The older page
-subtracted `MemAvailable`, which counted ~95 MB of unreclaimable kernel network
-slab as "used" and made the panel sit at a misleading ~70 %. The tooltip shows
-`MemAvailable` (currently ~125–137 MB free for new allocations), which is the
-number that matters for stability. `Load 1m` comes from `/proc/loadavg` and
-`Uptime` from `/proc/uptime`. The glow turns amber at 75 °C / 80 % RAM and red
-at 85 °C / 92 % RAM. Nothing here writes to the router.
+millidegrees (`/sys/class/thermal/thermal_zone*/temp`, usually ~64–69 °C idle
+and ~75 °C under load). `Memory used` uses the standard `free` accounting:
+`MemTotal - MemFree - Buffers - Cached - SReclaimable`, and shows both the
+percentage and `MemAvailable` (`52 % · 228 / 431 MB · 129 MB free`). The older
+page subtracted `MemAvailable` only, which counted ~95–104 MB of unreclaimable
+kernel network slab as "used" and made the panel sit at a misleading ~70 %.
+The remaining slab is `SUnreclaim` owned by the Wi-Fi driver: normal on a
+430 MB box, not a leak, and not freeable — `MemAvailable` is the number that
+matters for stability. `Load 1m` comes from `/proc/loadavg` and `Uptime` from
+`/proc/uptime`. The glow turns amber at 75 °C / 80 % RAM and red at 85 °C / 92 %
+RAM. Nothing here writes to the router.
 
 ---
 
 ## Authentication and exposure
 
-- The page and the client list are **read-only** and visible to any LAN client.
-- Block/unblock needs a router web login. The API forwards the browser's
+- The page and the client list are **read-only**.
+- By default any LAN client can open it. `dashboard_auth.sh set <user>
+  <password>` turns on HTTP Basic auth for `/wsfix/` **and**
+  `/wsfix_api.cgi` without restarting lighttpd, Wi-Fi or the firewall; `off`
+  removes it again. Verified: anonymous `401`, credentials `200`, while the
+  Nokia app UI (`/`) and its discovery probe (`/login_app.cgi?chk`) stay `200`.
+- It is implemented in the mod_magnet script that already serves the discovery
+  cache, so `/webs/config/lighttpd.conf` and `modules.conf` are never edited and
+  no daemon has to restart. The credentials file is
+  `/configs/wsfix/dashboard_auth.lua`, mode `0640 root:appService` because
+  lighttpd runs as `appService` — `0600 root` makes it unreadable and silently
+  disables the check. The file survives reboots (`/configs` is UBIFS) and is
+  never committed to this repository.
+- Both the page (`<meta name="robots" content="noindex, nofollow, noarchive">`)
+  and the API (`X-Robots-Tag`) say noindex. That only matters for something
+  already inside the LAN; the WAN zone rejects input and the uplink address is
+  private, so the page is not reachable from the internet.
+- An **IP allowlist was deliberately not used**: a DHCP lease change locks the
+  owner out, and pinning leases makes every new device a router change. A
+  password survives address changes and covers phone and laptop with one rule.
+- Block/unblock still needs a router web login. The API forwards the browser's
   `Cookie` header to `macfilter_status_web_app.cgi`; HTTP 200 means the session
   is valid. Loopback requests bypass this check for local testing.
-- Nothing is exposed to the WAN; the CGI is under the stock lighttpd document
-  root like every other vendor CGI.
 
 ---
 
@@ -252,8 +288,10 @@ association byte counters, `-` when the agent did not report them) and a real
 from the serving radio's operating width plus the controller's PHY generation,
 so `via mesh point` cards show e.g. `160 MHz` / `11ax HE160` instead of leaving
 those badges blank. Node rows add `node: true`, `temp` (whole °C or `-`),
-`bhq` (backhaul quality) and `uptime` (seconds). `system` carries
-`temp_c`, `mem_total_kb`, `mem_free_kb`, `mem_avail_kb`, `mem_used_kb`,
+`bhq` (backhaul quality), `uptime` (seconds), `mempct` (whole percent of
+`total - free - buffers - cached - reclaimable`), `load1` and `memavail` (MB
+from `MemAvailable`), all `-` until the poller has a fresh sample. `system`
+carries `temp_c`, `mem_total_kb`, `mem_free_kb`, `mem_avail_kb`, `mem_used_kb`,
 `mem_used_pct`, `mem_buffers_kb`, `mem_cached_kb`, `load1` and `uptime_s`.
 
 Cache TTLs: DHCP host map 30 s, `iw` interface map 60 s, mesh snapshot 10 s
@@ -271,7 +309,8 @@ and keeps the last good render on failure.
 ```text
 scripts/dashboard/index.html            responsive page, 10 s refresh
 scripts/dashboard/api.cgi               JSON API + gated block/unblock
-scripts/dashboard/node_temp_poll.sh     optional SSH node-temp sampler
+scripts/dashboard/node_temp_poll.sh     per-node CPU/RAM/load sampler (cron)
+scripts/dashboard/dashboard_auth.sh     enable/disable the dashboard password
 scripts/dashboard/install_dashboard.sh  tmpfs installer (boot)
 ```
 

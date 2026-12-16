@@ -76,6 +76,12 @@ HE160, but it raised latency and shrank the mesh cell, so the final state is the
 original **ch52 / 160 MHz**, which also happens to cap the radio at **24 dBm**
 instead of 30 dBm — the single biggest reason the lag went away.
 
+Last, a small hardening pass: the local dashboard built earlier was readable by
+anyone on the Wi-Fi, so it got `noindex`, an optional password implemented
+inside the existing mod_magnet script (**no lighttpd restart**), and per-node
+CPU temperature, RAM and load. The firmware has no separate 2.4/5 GHz sensor —
+only four SoC `tsens` zones, which is what the page shows.
+
 ---
 
 ## Results
@@ -95,6 +101,8 @@ Measured on the real units (`laptop` = Wi-Fi client, `gateway` = 192.168.1.1).
 | Latency (laptop) | 991 ms spikes, 2/30 loss during the ch36 test | 0% loss, avg 4–8 ms to any unit |
 | WAN latency | — | 0% loss, avg ~60 ms (ISP baseline; first hop 1.2 ms) |
 | Wi-Fi throughput | — | 1733 Mbps PHY laptop, ~100 Mbps WAN (plan limit) |
+| Dashboard access | open to every LAN client, no noindex | optional password (401/200 verified), `noindex` on page + API |
+| Node health | invisible | per-node CPU °C, RAM %, MB free, load every 2 min |
 
 Live proof of the last state, from `diagnostics/widths.sh` + `apstats`:
 

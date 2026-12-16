@@ -814,6 +814,184 @@ comes back on ch52/160 at 24 dBm without any manual step.
 
 ---
 
+## Phase 14 — Dashboard hardening: noindex, password, per-node sensors
+
+**Problem.** After phase 7 the dashboard was useful but open: any phone on the
+main SSID could open `http://<ROUTER_IP>/wsfix/` and read every hostname, IP,
+MAC, RSSI and width. There was no `noindex` either. And the status strip only
+knew about the gateway, so a node that was cooking or out of RAM looked fine.
+
+### 14.1 `noindex` (no restart, no risk)
+
+Two lines, because the page and the JSON API have separate headers:
+
+```html
+<!-- index.html -->
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
+```
+
+```sh
+# api.cgi: add to the response headers
+printf 'Content-Type: application/json\r\nCache-Control: no-store\r\nX-Robots-Tag: noindex, nofollow, noarchive\r\n\r\n'
+```
+
+This only stops a crawler that is already inside the LAN. The WAN was never
+exposed: the zone WAN `input` policy is `REJECT` and the uplink address is
+private, so no search engine can reach the page in the first place.
+
+### 14.2 Password without restarting lighttpd
+
+The obvious fix — `mod_auth` + an `auth.require` block in `lighttpd.conf` — was
+rejected after checking how this firmware starts its web server:
+
+```text
+/webs/config/lighttpd.conf   is on tmpfs -> the block has to be re-added on every boot
+/webs/config/modules.conf    has mod_auth commented out -> same
+lighttpd                     runs as appService; a bad config or a restart
+                             takes down the Nokia app's own UI too
+```
+
+But `lighttpd.conf` already loads **mod_magnet** for the discovery cache
+(phase 2), and magnet runs `/configs/wsfix/appcache.lua` on every request. So
+the password check went into that script instead. `/configs` is UBIFS, magnet
+re-reads the script per request, and none of the daemons, radios or firewall
+rules are touched:
+
+```lua
+-- appcache.lua (only for /wsfix*)
+local AUTH_FILE = "/configs/wsfix/dashboard_auth.lua"
+...
+if path:sub(1, 6) == "/wsfix" then
+    local need_auth, cfg = auth_config()
+    if need_auth and (cfg == nil or not authorized(cfg)) then
+        lighty.header["WWW-Authenticate"] = 'Basic realm="Nokia WiFi - Live Clients", charset="UTF-8"'
+        lighty.header["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        return 401
+    end
+end
+```
+
+`dashboard_auth.sh` writes that file and then **tests itself**:
+
+```sh
+sh /configs/wsfix/dashboard_auth.sh set admin '<password>'
+# enabled (user: admin) anonymous=401 authenticated=200
+
+sh /configs/wsfix/dashboard_auth.sh status
+sh /configs/wsfix/dashboard_auth.sh off
+```
+
+**Gotcha that cost one round.** The first attempt wrote the credentials file as
+`0600 root`. lighttpd runs as `appService`, so `io.open()` returned `nil`,
+magnet concluded "no password configured", and the dashboard stayed open —
+while the enable command printed success. Fixed by handing the file to the group
+that owns the web server and keeping it non-world-readable:
+
+```sh
+chgrp appService /configs/wsfix/dashboard_auth.lua
+chmod 640        /configs/wsfix/dashboard_auth.lua
+```
+
+The script now writes that mode, and its self-test (`401` anonymous, `200` with
+credentials) is what decides success, not the write. Verified:
+
+```text
+anon  /wsfix/                     -> 401
+auth  /wsfix/                     -> 200
+anon  /wsfix_api.cgi?action=clients -> 401
+auth  /wsfix_api.cgi?action=clients -> 200
+app root  (Nokia UI)              -> 200
+/login_app.cgi?chk (app probe)    -> 200
+WWW-Authenticate: Basic realm="Nokia WiFi - Live Clients"
+```
+
+Note: the password is stored in clear in that one file on the router. `/configs`
+is root-only and the router already holds the Wi-Fi keys, so this protects the
+dashboard from other LAN users, not from someone who has root. The password
+itself is never written to this repository.
+
+### 14.3 Why an IP allowlist was not used
+
+An allowlist (`allow 192.168.1.23`) breaks the moment DHCP hands the laptop a
+different address, and the person locked out is you. Pinning a lease fixes that
+but then every new phone needs a router change. The password is one prompt per
+browser, survives address changes, and covers the iPhone and the laptop with
+the same rule.
+
+### 14.4 Per-node CPU temperature, RAM and load
+
+EasyMesh/`ecd` carries no thermal or memory counters for an agent, so the
+gateway asks each agent directly. One ed25519 key on the gateway, its public
+half in each agent's persistent `authorized_keys`:
+
+```sh
+dropbearkey -t ed25519 -f /configs/wsfix/id_node
+dropbearkey -y -f /configs/wsfix/id_node | grep '^ssh-'
+# append that line to /configs/overlay/etc/dropbear/authorized_keys on every agent
+```
+
+```sh
+# cron, every two minutes (same vendor crontab as the roaming assistant)
+*/2 * * * * /configs/wsfix/node_temp_poll.sh >/dev/null 2>&1
+```
+
+The poller writes two tmpfs files and changes nothing on the agents:
+
+```text
+/tmp/wsfix_node_temp.tsv    mac|celsius|unix-ts
+/tmp/wsfix_node_stats.tsv   mac|celsius|mem-pct|mem-avail-mb|load1|unix-ts
+```
+
+`api.cgi` ignores samples older than three minutes, so an offline node shows
+`-` instead of a stale number. Live sample:
+
+```text
+gateway  temp 69 °C   RAM  52 %   129 MB free   load 3.62
+.6       temp 60 °C   RAM  45 %   167 MB free   load 2.56
+.22      temp 52 °C   RAM  43 %   178 MB free   load 0.55
+```
+
+### 14.5 There is no separate 2.4 GHz / 5 GHz temperature
+
+Checked before promising it, and the firmware does not expose one:
+
+```sh
+for z in /sys/class/thermal/thermal_zone*; do
+    echo "$(basename $z) $(cat $z/type) $(cat $z/temp)"
+done
+# thermal_zone0 tsens_tz_sensor1 65000
+# thermal_zone1 tsens_tz_sensor2 68000
+# thermal_zone2 tsens_tz_sensor3 65000
+# thermal_zone3 tsens_tz_sensor4 69000
+
+iwpriv wifi0 get_temperature     # no private ioctls
+find /sys/kernel/debug -iname '*temp*'   # nothing
+```
+
+Those four zones are the SoC's CPU/tsens sensors (their trip points are
+`cpu-config-hi` / `cpu-critical-hi`). Both radios are inside the same IPQ8072
+SoC, so the hottest zone is the honest number for "the radios are at X °C".
+Reporting a made-up per-radio value would be worse than saying n/a.
+
+### 14.6 What "RAM 52 %" actually means
+
+The dashboard uses standard `free` accounting, not "100 − MemAvailable":
+
+```text
+MemTotal 430832 kB   MemFree 32308 kB   Buffers 21260 kB
+Cached 133860 kB     SReclaimable 15540 kB   MemAvailable 129400 kB
+used = total - free - buffers - cached - reclaimable = 227788 kB (52 %)
+```
+
+The remaining ~104 MB is `SUnreclaim` — kernel network buffers owned by the
+Wi-Fi driver, not a leak and not freeable. On 430 MB total that is normal, and
+`MemAvailable` (~126–137 MB) is the number that matters. Nothing was "tuned"
+here: dropping caches would only slow the mesh down, and the node numbers
+(`43–45 %`, `167–178 MB` free) confirm there is no pressure.
+
+---
+
 ## Appendix A — Command cheat sheet
 
 ```sh

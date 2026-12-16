@@ -34,6 +34,9 @@ devices or their owner.
   (they contain SSIDs, PSKs and the vendor DM database).
 - `hostapd` configs with real `wpa_passphrase` lines.
 - `/etc/shadow`, `/etc/config/dropbear`, SSH private keys.
+- The dashboard password and the gateway→node key: both live only on the router
+  (`/configs/wsfix/dashboard_auth.lua`, `/configs/wsfix/id_node`). The scripts
+  take a password as an argument; no default or example password is baked in.
 - DHCP lease tables, conntrack dumps and packet captures from a real network.
 
 ## How this was checked

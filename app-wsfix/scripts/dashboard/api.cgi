@@ -32,6 +32,7 @@ MESH_BAND=/tmp/wsfix_mesh_band.tsv
 MESH_BSS=/tmp/wsfix_mesh_bss.tsv
 NODES_CACHE=/tmp/wsfix_nodes.tsv
 NODE_TEMP=/tmp/wsfix_node_temp.tsv
+NODE_STATS=/tmp/wsfix_node_stats.tsv
 STA_CACHE=/tmp/wsfix_sta.tsv
 STA_TS=/tmp/wsfix_sta.ts
 STA_JSON=/tmp/wsfix_ecd_aps.json
@@ -46,7 +47,7 @@ trap cleanup EXIT
 
 # CGI response header.  lighttpd rejects script output without headers (500),
 # so emit the JSON content type before any body is produced.
-printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n'
+printf 'Content-Type: application/json\r\nCache-Control: no-store\r\nX-Robots-Tag: noindex, nofollow, noarchive\r\n\r\n'
 
 json_escape() {
     case "$1" in
@@ -548,6 +549,29 @@ node_temp() {
         }' "$NODE_TEMP" 2>/dev/null
 }
 
+# Node CPU temperature, RAM and load.  EasyMesh does not carry these counters,
+# so node_temp_poll.sh asks each agent over SSH and writes
+#   mac|cpu-c|mem-pct|mem-avail-mb|load1|unix-ts
+# to $NODE_STATS.  A sample older than three minutes is ignored, so a node that
+# dropped off the mesh shows "-" instead of a stale number.
+# Prints: temp|mem_pct|load1|avail_mb  (empty fields when unknown)
+node_stats() {
+    now=$(date +%s)
+    if [ -r "$NODE_STATS" ]; then
+        s=$(awk -F'|' -v m="$1" -v now="$now" '
+            $1 == m && $2 ~ /^[0-9]+$/ && (now - $6) >= 0 && (now - $6) < 180 {
+                printf "%s|%s|%s|%s", $2, $3, $5, $4; exit
+            }' "$NODE_STATS" 2>/dev/null)
+        if [ -n "$s" ]; then
+            printf '%s' "$s"
+            return 0
+        fi
+    fi
+    t=$(node_temp "$1")
+    [ -n "$t" ] && printf '%s|||' "$t"
+    return 0
+}
+
 # Live reachability from the kernel neighbour table.  Prints 0x2 (reachable),
 # 0x0 (stale/incomplete) or nothing when the node is not in the table.
 arp_state() {
@@ -870,10 +894,10 @@ for iface in $(ls /sys/class/net 2>/dev/null | grep '^ath'); do
         hostname=$(printf '%s' "$hostname" | tr '|' '/')
         ssid=$(printf '%s' "$ssid" | tr '|' '/')
 
-        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
             "$mac" "$hostname" "$ip" "$active" "$iface" "$ssid" "$band" "$chan" \
             "$width" "${mode#IEEE80211_MODE_}" "$maxrate" "$tx" "$rx" "$rssi" "$minrssi" "$maxrssi" "$assoc" "$blocked" "true" "$source" "$meshpoint" "-" "-" \
-            "false" "-" "-" "-" >> "$ROWS"
+            "false" "-" "-" "-" "-" "-" "-" >> "$ROWS"
         printf '%s\n' "$mac" >> "$SEEN"
     done
 done
@@ -925,13 +949,23 @@ if [ -r "$NODES_CACHE" ]; then
         esac
         temp=$(node_temp "$nmac")
         [ -n "$temp" ] || temp="-"
+        st=$(node_stats "$nmac")
+        nmemp="-"; nload="-"; nmavail="-"
+        if [ -n "$st" ]; then
+            oldifs=$IFS; IFS='|'
+            set -- $st
+            [ -n "$2" ] && nmemp="$2"
+            [ -n "$3" ] && nload="$3"
+            [ -n "$4" ] && nmavail="$4"
+            IFS=$oldifs
+        fi
         bhq="$nbh"; [ -n "$bhq" ] || bhq="-"
         uptime="$nuptime"
         case "$uptime" in ''|*[!0-9]*) uptime="-" ;; esac
-        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
             "$nmac" "$hostname" "$ip" "$active" "node" "-" "-" "-" \
             "-" "-" "-" "-" "-" "-" "-" "-" "-" "false" "$active" "node" "true" "-" "-" \
-            "true" "$temp" "$bhq" "$uptime" >> "$ROWS"
+            "true" "$temp" "$bhq" "$uptime" "$nmemp" "$nload" "$nmavail" >> "$ROWS"
         printf '%s\n' "$nmac" >> "$SEEN"
     done < "$NODES_CACHE"
 fi
@@ -1009,11 +1043,11 @@ while IFS='|' read -r mac hostname ip active wlid itype; do
     if [ "$block_enabled" = "true" ] && is_blocked "$mac"; then blocked=true; fi
     hostname=$(printf '%s' "$hostname" | tr '|' '/')
     ssid=$(printf '%s' "$ssid" | tr '|' '/')
-    printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+    printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
         "$mac" "$hostname" "$ip" "$active" "$iface" "$ssid" "$band" "$chan" \
         "$width" "$mode" "$maxrate" "$tx" "$rx" "$rssi" "$minrssi" "$maxrssi" \
         "$assoc" "$blocked" "$associated" "$source" "$meshpoint" "$txb" "$rxb" \
-        "false" "-" "-" "-" >> "$ROWS"
+        "false" "-" "-" "-" "-" "-" "-" >> "$ROWS"
     printf '%s\n' "$mac" >> "$SEEN"
 done < "$HOSTS_CACHE"
 
@@ -1048,11 +1082,11 @@ if [ -r "$MESH_CACHE" ]; then
         blocked=false
         meshpoint=false
         is_meshpoint "$mac" && meshpoint=true
-        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
+        printf '%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s|%s\n' \
             "$mac" "$hostname" "$ip" "$active" "$iface" "$ssid" "$band" "$chan" \
             "$width" "$mode" "$maxrate" "$tx" "$rx" "$rssi" "$minrssi" "$maxrssi" \
             "$assoc" "$blocked" "true" "mesh" "$meshpoint" "$txb" "$rxb" \
-            "false" "-" "-" "-" >> "$ROWS"
+            "false" "-" "-" "-" "-" "-" "-" >> "$ROWS"
         printf '%s\n' "$mac" >> "$SEEN"
     done < "$MESH_CACHE"
 fi
@@ -1062,14 +1096,14 @@ printf '{"updated":%s,"auth":%s,"block_enabled":%s,"clients":[' \
     "$(date +%s)" "$auth" "$block_enabled"
 
 first=1
-while IFS='|' read -r mac hostname ip active iface ssid band chan width mode maxrate tx rx rssi minrssi maxrssi assoc blocked associated source meshpoint txb rxb node temp bhq uptime; do
+while IFS='|' read -r mac hostname ip active iface ssid band chan width mode maxrate tx rx rssi minrssi maxrssi assoc blocked associated source meshpoint txb rxb node temp bhq uptime mempct load1 memavail; do
     [ -n "$mac" ] || continue
     if [ "$first" = "1" ]; then
         first=0
     else
         printf ','
     fi
-    printf '{"mac":"%s","hostname":"%s","ip":"%s","active":%s,"iface":"%s","ssid":"%s","band":"%s","channel":"%s","width":"%s","mode":"%s","maxrate":"%s","tx":"%s","rx":"%s","rssi":"%s","minrssi":"%s","maxrssi":"%s","assoc":"%s","blocked":%s,"associated":%s,"source":"%s","meshpoint":%s,"txb":"%s","rxb":"%s","node":%s,"temp":"%s","bhq":"%s","uptime":"%s"}' \
+    printf '{"mac":"%s","hostname":"%s","ip":"%s","active":%s,"iface":"%s","ssid":"%s","band":"%s","channel":"%s","width":"%s","mode":"%s","maxrate":"%s","tx":"%s","rx":"%s","rssi":"%s","minrssi":"%s","maxrssi":"%s","assoc":"%s","blocked":%s,"associated":%s,"source":"%s","meshpoint":%s,"txb":"%s","rxb":"%s","node":%s,"temp":"%s","bhq":"%s","uptime":"%s","mempct":"%s","load1":"%s","memavail":"%s"}' \
         "$mac" \
         "$(json_escape "$hostname")" \
         "$(json_escape "$ip")" \
@@ -1096,7 +1130,10 @@ while IFS='|' read -r mac hostname ip active iface ssid band chan width mode max
         "$node" \
         "$(json_escape "$temp")" \
         "$(json_escape "$bhq")" \
-        "$(json_escape "$uptime")"
+        "$(json_escape "$uptime")" \
+        "$(json_escape "$mempct")" \
+        "$(json_escape "$load1")" \
+        "$(json_escape "$memavail")"
 done < "$ROWS"
 
 printf '],"blocked":['

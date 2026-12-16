@@ -38,7 +38,8 @@ cp "$SRC_DIR/dashboard/api.cgi"            "$DST_DIR/www/api.cgi"
 cp "$SRC_DIR/dashboard/index.html"         "$DST_DIR/www/index.html"
 cp "$SRC_DIR/dashboard/install_dashboard.sh" "$DST_DIR/install_dashboard.sh"
 cp "$SRC_DIR/dashboard/node_temp_poll.sh"  "$DST_DIR/node_temp_poll.sh"
-chmod 755 "$DST_DIR/install_dashboard.sh" "$DST_DIR/www/api.cgi" "$DST_DIR/node_temp_poll.sh"
+cp "$SRC_DIR/dashboard/dashboard_auth.sh"  "$DST_DIR/dashboard_auth.sh"
+chmod 755 "$DST_DIR/install_dashboard.sh" "$DST_DIR/www/api.cgi" "$DST_DIR/node_temp_poll.sh" "$DST_DIR/dashboard_auth.sh"
 chmod 644 "$DST_DIR/www/index.html"
 
 # Preserve the stock CGI entry points once, before mod_magnet starts

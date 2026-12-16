@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
+<meta name="robots" content="noindex, nofollow, noarchive, nosnippet">
+<meta name="referrer" content="no-referrer">
 <title>Nokia WiFi - Live Clients</title>
 <style>
   :root {
@@ -244,6 +246,8 @@
     var tBar = document.getElementById("s-tempbar");
     if (tEl && !isNaN(temp) && temp > 0) {
       tEl.textContent = temp + " \u00b0C";
+      tEl.title = "Hottest SoC thermal zone (tsens). The 2.4 and 5 GHz radios are " +
+        "inside the same SoC; this firmware exposes no separate per-radio sensor.";
       setBar(tBar, temp, 75, 85);
     } else if (tEl) {
       tEl.textContent = "n/a";
@@ -257,9 +261,11 @@
     if (mEl && total > 0) {
       var pct = Number(s.mem_used_pct);
       if (!isFinite(pct)) pct = Math.round(used * 100 / total);
-      mEl.textContent = pct + "% \u00b7 " + Math.round(used / 1024) + " / " + Math.round(total / 1024) + " MB";
-      mEl.title = "Standard free accounting (total - free - buffers - cached - reclaimable slab). " +
-        (isFinite(avail) ? "Available: " + Math.round(avail / 1024) + " MB." : "");
+      var txt = pct + "% \u00b7 " + Math.round(used / 1024) + " / " + Math.round(total / 1024) + " MB";
+      if (isFinite(avail) && avail > 0) txt += " \u00b7 " + Math.round(avail / 1024) + " free";
+      mEl.textContent = txt;
+      mEl.title = "Used = total - free - buffers - cached - reclaimable slab. " +
+        "Linux keeps the rest as cache; 'free' is MemAvailable, the number that matters.";
       setBar(mBar, pct, 80, 92);
     } else if (mEl) {
       mEl.textContent = "n/a";
@@ -329,6 +335,15 @@
     else if (c.meshpoint) badges.appendChild(badge("mesh node", "mnode"));
     if (c.temp && /^[0-9]+$/.test(String(c.temp))) {
       badges.appendChild(badge(c.temp + " \u00b0C", "tmp"));
+    }
+    if (isNode && c.mempct && /^[0-9]+$/.test(String(c.mempct))) {
+      var mp = Number(c.mempct);
+      var memTxt = "RAM " + mp + "%";
+      if (c.memavail && /^[0-9]+$/.test(String(c.memavail))) memTxt += " \u00b7 " + c.memavail + "M free";
+      badges.appendChild(badge(memTxt, mp >= 85 ? "blk" : "bh"));
+    }
+    if (isNode && c.load1 && /^[0-9.]+$/.test(String(c.load1)) && Number(c.load1) > 0) {
+      badges.appendChild(badge("load " + c.load1, Number(c.load1) >= 4 ? "blk" : "bh"));
     }
     if (c.bhq && c.bhq !== "-" && isNode) badges.appendChild(badge("backhaul " + c.bhq, "bh"));
     if (c.uptime && /^[0-9]+$/.test(String(c.uptime)) && isNode) {

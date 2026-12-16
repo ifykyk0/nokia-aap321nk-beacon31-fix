@@ -51,10 +51,12 @@
         [ -x /usr/sbin/ebtables ] || return 0
         for ifc in ath0 ath1; do
             for port in 80 443 22; do
-                if /usr/sbin/ebtables -L INPUT 2>/dev/null | \
-                   /bin/grep -q -- "-i $ifc --ip-dst 192.168.1.1 --ip-proto tcp --ip-dport $port -j ACCEPT"; then
-                    continue
-                fi
+                # Delete any existing copy first: the vendor re-creates its
+                # bridge rules on wifi reload and can end up *above* ours.
+                # Existence is not enough, the ACCEPT must be at the top.
+                while /usr/sbin/ebtables -D INPUT -p IPv4 -i "$ifc" \
+                        --ip-dst 192.168.1.1 --ip-proto tcp --ip-dport "$port" \
+                        -j ACCEPT 2>/dev/null; do :; done
                 /usr/sbin/ebtables -I INPUT 1 -p IPv4 -i "$ifc" \
                     --ip-dst 192.168.1.1 --ip-proto tcp --ip-dport "$port" \
                     -j ACCEPT 2>/dev/null
@@ -82,8 +84,13 @@
                 192.168.*|10.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) ;;
                 *) continue ;;
             esac
-            /usr/sbin/ebtables -L FORWARD 2>/dev/null | \
-                /bin/grep -q -- "--ip-dst $ip --ip-proto tcp --ip-dport 22 -j ACCEPT" && continue
+            # Delete-then-insert: after a wifi reload the vendor rules can be
+            # re-added above ours, so a plain "already exists" check leaves the
+            # node unreachable until the next reboot. Always keep them at the top.
+            while /usr/sbin/ebtables -D FORWARD -p IPv4 --ip-dst "$ip" --ip-proto tcp --ip-dport 22 -j ACCEPT 2>/dev/null; do :; done
+            while /usr/sbin/ebtables -D FORWARD -p IPv4 --ip-src "$ip" --ip-proto tcp --ip-sport 22 -j ACCEPT 2>/dev/null; do :; done
+            while /usr/sbin/ebtables -D FORWARD -p ARP --arp-ip-dst "$ip" -j ACCEPT 2>/dev/null; do :; done
+            while /usr/sbin/ebtables -D FORWARD -p ARP --arp-ip-src "$ip" -j ACCEPT 2>/dev/null; do :; done
             /usr/sbin/ebtables -I FORWARD 1 -p IPv4 --ip-dst "$ip" --ip-proto tcp --ip-dport 22 -j ACCEPT 2>/dev/null
             /usr/sbin/ebtables -I FORWARD 1 -p IPv4 --ip-src "$ip" --ip-proto tcp --ip-sport 22 -j ACCEPT 2>/dev/null
             /usr/sbin/ebtables -I FORWARD 1 -p ARP --arp-ip-dst "$ip" -j ACCEPT 2>/dev/null
@@ -131,6 +138,33 @@
     # with /configs/wsfix/no_dashboard (the one-click tool's unticked box).
     if [ -f /configs/wsfix/install_dashboard.sh ] && [ ! -f /configs/wsfix/no_dashboard ]; then
         /bin/sh /configs/wsfix/install_dashboard.sh >>"$LOG" 2>&1
+    fi
+
+    # 802.11v roaming assistant (roam_steer.sh).  cron(8) already runs with
+    # -c /configs/wifi, which is on UBIFS, so a one-line crontab there survives
+    # a reboot.  Saving a Wi-Fi schedule from the app rewrites that file, so
+    # put the line back on every hook pass.  The script itself is rate limited.
+    if [ -x /configs/wsfix/roam_steer.sh ]; then
+        CRONF=/configs/wifi/root
+        /bin/mkdir -p /configs/wifi 2>/dev/null
+        [ -f "$CRONF" ] || : > "$CRONF"
+        if ! /bin/grep -q roam_steer "$CRONF" 2>/dev/null; then
+            echo '* * * * * /configs/wsfix/roam_steer.sh >/dev/null 2>&1' >> "$CRONF"
+            echo "[$(/bin/date)] hook: roam_steer cron line re-added" >> "$LOG" 2>/dev/null
+        fi
+    fi
+
+    # Mesh-node stats poller (temperature, RAM, load).  Same crontab as above,
+    # every two minutes: the dashboard refreshes every 10 s but these counters
+    # move slowly and each poll costs one SSH round-trip per agent.
+    if [ -x /configs/wsfix/node_temp_poll.sh ]; then
+        CRONF=/configs/wifi/root
+        /bin/mkdir -p /configs/wifi 2>/dev/null
+        [ -f "$CRONF" ] || : > "$CRONF"
+        if ! /bin/grep -q node_temp_poll "$CRONF" 2>/dev/null; then
+            echo '*/2 * * * * /configs/wsfix/node_temp_poll.sh >/dev/null 2>&1' >> "$CRONF"
+            echo "[$(/bin/date)] hook: node_temp_poll cron line re-added" >> "$LOG" 2>/dev/null
+        fi
     fi
 
     # Optional services this home gateway does not need.  Opt-in so a shared

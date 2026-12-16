@@ -219,10 +219,19 @@ themselves are listed automatically** from the controller snapshot, so a newly
 onboarded node appears within one 10 s refresh (marked `mesh node`, with IP,
 backhaul quality and uptime). A status strip shows CPU temperature, RAM use,
 1-minute load and uptime; RAM uses the standard `free` accounting
-(`total - free - buffers - cached - reclaimable slab`), and the tooltip shows
-`MemAvailable`. Node temperature is not exposed by the stock agent firmware:
-the page shows `temp n/a` until `scripts/dashboard/node_temp_poll.sh` can read
-it over SSH. Read-only, LAN only.
+(`total - free - buffers - cached - reclaimable slab`), and the panel also shows
+`MemAvailable` in MB. Node temperature, RAM and load are fetched from each agent
+over SSH every two minutes (`scripts/dashboard/node_temp_poll.sh`), so a node
+card shows `60 °C`, `RAM 45 % · 167M free` and `load 2.56`. The firmware has no
+separate 2.4/5 GHz sensor: the only sensors are the SoC `tsens` zones, and both
+radios sit inside that SoC.
+
+The page is read-only and LAN only. `noindex` is set on the page and the API.
+If you do not want every phone on the Wi-Fi to read the client list,
+`scripts/dashboard/dashboard_auth.sh set <user> <password>` turns on HTTP Basic
+auth for `/wsfix/` and `/wsfix_api.cgi` **without restarting lighttpd**; `off`
+reverts it. The password lives only on the router (`/configs/wsfix/dashboard_auth.lua`,
+`0640 root:appService`), never in this repo.
 
 The block/unblock button exists but is **disabled by default** and experimental:
 the `cfgcli -c` apply path reconfigures the radios (~60 s Wi-Fi drop). Use the
@@ -444,7 +453,8 @@ scripts/
   dashboard/
     index.html                live client page (10 s refresh)
     api.cgi                   JSON API (read-only + gated block)
-    node_temp_poll.sh         optional SSH node-temperature sampler
+    node_temp_poll.sh         per-node CPU/RAM/load sampler (cron)
+    dashboard_auth.sh         enable/disable the dashboard password
     install_dashboard.sh      boot installer for the page/API
 oneclick/
   wsfix_oneclick.py           GUI + CLI one-click installer

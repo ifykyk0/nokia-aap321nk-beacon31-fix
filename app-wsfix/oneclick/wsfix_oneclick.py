@@ -68,6 +68,7 @@ PAYLOAD_FILES = [
     "scripts/dashboard/index.html",
     "scripts/dashboard/install_dashboard.sh",
     "scripts/dashboard/node_temp_poll.sh",
+    "scripts/dashboard/dashboard_auth.sh",
 ]
 
 

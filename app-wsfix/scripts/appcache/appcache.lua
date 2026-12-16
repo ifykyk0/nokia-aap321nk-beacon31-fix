@@ -25,6 +25,82 @@ if r.req_header ~= nil then
     refresh = r.req_header["x-ws-refresh"] or ""
 end
 
+-- --- optional dashboard password (HTTP Basic, still mod_magnet) -------------
+-- /configs/wsfix/dashboard_auth.sh writes the credentials file; when it is
+-- missing the dashboard stays open on the LAN.  Checking here instead of in
+-- lighttpd.conf means no daemon restart, so the stock Nokia app, its CGIs,
+-- Wi-Fi and the firewall are untouched.
+local AUTH_FILE = "/configs/wsfix/dashboard_auth.lua"
+local B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
+
+local function b64decode(s)
+    s = s:gsub("%s", "")
+    local out, buf, bits = {}, 0, 0
+    for i = 1, #s do
+        local c = s:sub(i, i)
+        if c == "=" then break end
+        local p = B64:find(c, 1, true)
+        if p ~= nil then
+            buf = buf * 64 + (p - 1)
+            bits = bits + 6
+            if bits >= 8 then
+                bits = bits - 8
+                out[#out + 1] = string.char(math.floor(buf / 2 ^ bits) % 256)
+                buf = buf % 2 ^ bits
+            end
+        end
+    end
+    return table.concat(out)
+end
+
+-- false = password not configured, true = configured (cfg nil means the file
+-- is there but broken, in which case access is denied).
+local function auth_config()
+    local fh = io.open(AUTH_FILE, "r")
+    if fh == nil then
+        return false, nil
+    end
+    fh:close()
+    local chunk = loadfile(AUTH_FILE)
+    if chunk == nil then
+        return true, nil
+    end
+    local ok, cfg = pcall(chunk)
+    if not ok or type(cfg) ~= "table" or type(cfg.user) ~= "string"
+        or type(cfg.pass) ~= "string" then
+        return true, nil
+    end
+    return true, cfg
+end
+
+local function authorized(cfg)
+    local h = ""
+    if r.req_header ~= nil then
+        h = r.req_header["authorization"] or ""
+    end
+    local enc = h:match("^[Bb][Aa][Ss][Ii][Cc]%s+(.+)$")
+    if enc == nil then
+        return false
+    end
+    local user, pass = b64decode(enc):match("^([^:]*):(.*)$")
+    if user == nil then
+        return false
+    end
+    return user == cfg.user and pass == cfg.pass
+end
+
+if path:sub(1, 6) == "/wsfix" then
+    local need_auth, cfg = auth_config()
+    if need_auth and (cfg == nil or not authorized(cfg)) then
+        lighty.header["WWW-Authenticate"] = 'Basic realm="Nokia WiFi - Live Clients", charset="UTF-8"'
+        lighty.header["Cache-Control"] = "no-store"
+        lighty.header["X-Robots-Tag"] = "noindex, nofollow, noarchive"
+        lighty.header["X-Content-Type-Options"] = "nosniff"
+        return 401
+    end
+end
+-- --- end dashboard password -------------------------------------------------
+
 if refresh == "1" then
     return 0
 end

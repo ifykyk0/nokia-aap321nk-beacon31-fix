@@ -154,6 +154,19 @@
         fi
     fi
 
+    # Mesh-node stats poller (temperature, RAM, load).  Same crontab as above,
+    # every two minutes: the dashboard refreshes every 10 s but these counters
+    # move slowly and each poll costs one SSH round-trip per agent.
+    if [ -x /configs/wsfix/node_temp_poll.sh ]; then
+        CRONF=/configs/wifi/root
+        /bin/mkdir -p /configs/wifi 2>/dev/null
+        [ -f "$CRONF" ] || : > "$CRONF"
+        if ! /bin/grep -q node_temp_poll "$CRONF" 2>/dev/null; then
+            echo '*/2 * * * * /configs/wsfix/node_temp_poll.sh >/dev/null 2>&1' >> "$CRONF"
+            echo "[$(/bin/date)] hook: node_temp_poll cron line re-added" >> "$LOG" 2>/dev/null
+        fi
+    fi
+
     # Optional services this home gateway does not need.  Opt-in so a shared
     # installer never changes services on someone else's router without
     # consent: only run when this flag file exists (created by the one-click
