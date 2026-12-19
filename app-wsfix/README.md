@@ -238,6 +238,16 @@ the `cfgcli -c` apply path reconfigures the radios (~60 s Wi-Fi drop). Use the
 router's own **Security → MAC Filter** page for blocking. Details and the API:
 [`docs/08-DASHBOARD.md`](docs/08-DASHBOARD.md).
 
+## Login-page theme
+
+`theme/` adds a small cosmetic overlay on top of the stock web UI: a muted,
+looping video on the login page (beside the card on desktop, above it on
+mobile) and a faint hands-heart backdrop behind `#main-content` after login.
+It is only DOM/CSS served from `/webs/web_whw/ambient/` by the existing
+lighttpd — no extra daemon, port or lighttpd config change. The boot hook
+re-applies it on every pass; `sh /configs/wsfix/ambient/apply.sh off` removes
+the injected tags. See [`theme/README.md`](theme/README.md).
+
 ---
 
 ## Why a binary patch, and what it changes
@@ -456,6 +466,12 @@ scripts/
     node_temp_poll.sh         per-node CPU/RAM/load sampler (cron)
     dashboard_auth.sh         enable/disable the dashboard password
     install_dashboard.sh      boot installer for the page/API
+theme/
+  ambient.js                  mounts the login video / removes it after login
+  ambient.css                 login video layout + post-login faded backdrop
+  loop.mp4 / hands.png        theme assets (~0.52 MB, no audio)
+  apply.sh / install.sh       apply, persist and disable the theme
+  README.md                   install, persistence and rollback notes
 oneclick/
   wsfix_oneclick.py           GUI + CLI one-click installer
   ddm_patch.py                in-memory ddm patch/verification

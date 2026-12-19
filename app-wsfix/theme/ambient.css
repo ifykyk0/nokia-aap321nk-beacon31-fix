@@ -1,0 +1,45 @@
+#ambient-loop {
+  display:block;
+  pointer-events:none;
+  object-fit:contain;
+  mix-blend-mode:multiply;
+  position:absolute;
+  top:50%;
+  right:calc(100% + clamp(24px,5vw,88px));
+  transform:translateY(-50%);
+  width:min(40vw,49vh,510px);
+  height:auto;
+  aspect-ratio:9/16;
+}
+@media (min-width:800px) {
+  app-root app-login .login:has(#ambient-loop) {
+    left:calc(50% + min(20vw,24.5vh,255px) + clamp(12px,2.5vw,44px));
+  }
+}
+@media (max-width:799px) {
+  app-root app-login .login:has(#ambient-loop) {
+    top:0;
+    transform:translateX(-50%);
+    padding:0 0 32px;
+    max-width:calc(100vw - 32px);
+  }
+  #ambient-loop {
+    position:static;
+    transform:none;
+    margin:0 auto;
+    width:clamp(110px,22vh,230px);
+  }
+}
+app-main #main-content::after {
+  content:"";
+  position:fixed;
+  inset:0 0 0 var(--side-nav-width,280px);
+  background:url(hands.png) center 55% / min(72%,96vh) auto no-repeat;
+  opacity:.115;
+  mix-blend-mode:multiply;
+  pointer-events:none;
+  z-index:5;
+}
+@media(max-width:1024px) {
+  app-main #main-content::after { inset:0; background-size:90% auto; }
+}

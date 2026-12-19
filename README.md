@@ -139,6 +139,7 @@ Redmi-phone        Gateway  ath0  20    IEEE80211_MODE_11NG_HT20   96M/96M     -
 │   ├── README.md               the four failure layers, quick start
 │   ├── docs/                   01-architecture .. 08-dashboard
 │   ├── scripts/                00-audit, 01-start, verify, patch, boot hook, rollback
+│   ├── theme/                  login-page video + post-login hands backdrop
 │   └── oneclick/               Windows GUI/CLI installer for other owners
 └── wifi-optimization/          <- half 2: radios, roaming, VoWiFi
     ├── README.md               step 0 .. step 8, channel guide

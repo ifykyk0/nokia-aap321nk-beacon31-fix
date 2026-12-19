@@ -133,6 +133,12 @@
         /bin/sh /configs/wsfix/install_appcache.sh >>"$LOG" 2>&1
     fi
 
+    # Local login-page theme: looping muted video on the login page and a
+    # faded hands-heart backdrop after login.  Lives on /configs and is
+    # re-applied on every boot; opt out with /configs/wsfix/ambient/disabled
+    # or by removing /configs/wsfix/ambient.
+    [ ! -f /configs/wsfix/ambient/apply.sh ] || /bin/sh /configs/wsfix/ambient/apply.sh || true
+
     # Local dashboard (live clients, per-client width, block/unblock) lives on
     # /configs/wsfix/www and is copied to /webs/wsfix on every boot.  Opt out
     # with /configs/wsfix/no_dashboard (the one-click tool's unticked box).
